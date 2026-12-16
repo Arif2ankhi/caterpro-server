@@ -1,0 +1,6 @@
+node_modules/
+dist/
+# Base .env keeps the required keys (tracked). Local overrides stay ignored.
+.env*.local
+*.log
+.env
