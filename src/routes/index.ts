@@ -1,5 +1,7 @@
 import { Router } from "express";
 import { getDB } from "../infrastructure/db.js";
+import categoryRoutes from "../modules/category/category.route.js";
+import packageRoutes from "../modules/package/package.route.js";
 
 const router = Router();
 
@@ -23,5 +25,8 @@ router.get("/health", async (_req, res) => {
     },
   });
 });
+
+router.use("/categories", categoryRoutes);
+router.use("/packages", packageRoutes);
 
 export default router;

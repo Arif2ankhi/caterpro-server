@@ -23,6 +23,8 @@ declare global {
 
 const ROLES: readonly UserRole[] = ["CUSTOMER", "MANAGER", "ADMIN"];
 
+export type RoleInput = UserRole | Lowercase<UserRole>;
+
 function normalizeRole(role: unknown): UserRole {
   const upper = typeof role === "string" ? role.toUpperCase() : "";
   return (ROLES as readonly string[]).includes(upper) ? (upper as UserRole) : "CUSTOMER";
@@ -120,8 +122,9 @@ export async function verifyAuth(
 
 /**
  * Role guard. Must run after `verifyAuth`.
+ * Accepts role names case-insensitively ("admin", "ADMIN", "Manager", ...).
  */
-export function authorizeRoles(...roles: UserRole[]) {
+export function authorizeRoles(...roles: RoleInput[]) {
   const allowed = new Set(roles.map((role) => role.toUpperCase()));
 
   return (req: Request, _res: Response, next: NextFunction): void => {
