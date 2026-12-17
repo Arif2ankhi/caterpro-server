@@ -3,7 +3,7 @@ import { MongoClient, type Db } from "mongodb";
 let client: MongoClient | null = null;
 let db: Db | null = null;
 
-const DEFAULT_DB_NAME = "caterpro";
+const DEFAULT_DB_NAME = "CATERPRO";
 
 /**
  * Connects to MongoDB once and caches the Db instance.
@@ -23,7 +23,7 @@ export async function connectDB(): Promise<Db> {
   db = client.db(dbName);
   await db.command({ ping: 1 });
 
-  console.log(`[db] Connected to MongoDB database "${dbName}"`);
+  console.log("You successfully connected to MongoDB!");
   return db;
 }
 
