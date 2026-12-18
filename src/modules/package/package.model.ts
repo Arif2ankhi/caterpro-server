@@ -110,6 +110,10 @@ export const listPackagesQuerySchema = z
     minPrice: z.coerce.number().min(0, "minPrice cannot be negative").optional(),
     maxPrice: z.coerce.number().min(0, "maxPrice cannot be negative").optional(),
     sort: z.enum(["price_asc", "price_desc", "newest"]).default("newest"),
+    featured: z
+      .enum(["true", "false"])
+      .optional()
+      .transform((value) => value === "true"),
     page: z.coerce.number().int().min(1).default(1),
     limit: z.coerce.number().int().min(1).max(100).default(6),
   })

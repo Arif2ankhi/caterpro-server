@@ -97,11 +97,14 @@ export async function getPackages(
 
   const { page, limit } = query;
   const skip = (page - 1) * limit;
+  const sort: Sort = query.featured
+    ? { isMostRequested: -1, createdAt: -1 }
+    : sortMap[query.sort];
 
   const [docs, total] = await Promise.all([
     packages()
       .find(filter)
-      .sort(sortMap[query.sort])
+      .sort(sort)
       .skip(skip)
       .limit(limit)
       .toArray(),
