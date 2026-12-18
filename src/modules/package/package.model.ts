@@ -15,6 +15,16 @@ export interface MenuItemDocument {
   name: string;
   description?: string;
   category?: string;
+  image?: string;
+}
+
+export interface ManagerInfo {
+  name?: string;
+  businessName?: string;
+  email?: string;
+  phone?: string;
+  description?: string;
+  address?: string;
 }
 
 export interface PackageDocument {
@@ -29,6 +39,8 @@ export interface PackageDocument {
   isAvailable: boolean;
   isDeleted: boolean;
   menuItems: MenuItemDocument[];
+  additionalInfo?: string;
+  managerId?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -45,14 +57,25 @@ export interface PackageResponse {
   isAvailable: boolean;
   isDeleted: boolean;
   menuItems: MenuItemDocument[];
+  additionalInfo?: string;
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface PackageDetailResponse extends PackageResponse {
+  managerInfo: ManagerInfo | null;
 }
 
 const menuItemSchema = z.object({
   name: z.string().trim().min(1, "Menu item name is required"),
   description: z.string().trim().optional(),
   category: z.string().trim().optional(),
+  image: z
+    .string()
+    .trim()
+    .url("Menu item image must be a valid URL")
+    .optional()
+    .or(z.literal("").transform(() => undefined)),
 });
 
 export const createPackageSchema = z.object({
@@ -76,6 +99,7 @@ export const createPackageSchema = z.object({
   isMostRequested: z.boolean().default(false),
   isAvailable: z.boolean().default(true),
   menuItems: z.array(menuItemSchema).default([]),
+  additionalInfo: z.string().trim().optional(),
 });
 
 export const listPackagesQuerySchema = z

@@ -20,6 +20,10 @@ interface SeedMenuItem {
   category: string;
 }
 
+interface SeedMenuItemWithImage extends SeedMenuItem {
+  image: string;
+}
+
 // 60 distinct food photos (12 per category), all verified reachable.
 const PACKAGE_IMAGES: Record<PackageCategory, string[]> = {
   Wedding: [
@@ -92,6 +96,75 @@ const PACKAGE_IMAGES: Record<PackageCategory, string[]> = {
     "https://www.themealdb.com/images/media/meals/pa03n41777540582.jpg",
     "https://www.themealdb.com/images/media/meals/ejht7k1780092390.jpg",
   ],
+};
+
+// Dish-level photos for the embedded menu items. Each dish name maps to a
+// matching food photo so cards never fall back to a generic icon.
+const DISH_IMAGES: Record<string, string> = {
+  // Rice & biryani
+  "Kacchi Biryani": "https://www.themealdb.com/images/media/meals/4kzx4d1779554755.jpg",
+  "Chicken Kacchi": "https://www.themealdb.com/images/media/meals/4kzx4d1779554755.jpg",
+  "Chicken Biryani": "https://www.themealdb.com/images/media/meals/xrttsx1487339558.jpg",
+  "Birthday Biryani": "https://www.themealdb.com/images/media/meals/zg2b9l1760524940.jpg",
+  "Outdoor Kacchi": "https://www.themealdb.com/images/media/meals/xrttsx1487339558.jpg",
+  "Morog Polao": "https://www.themealdb.com/images/media/meals/4kzx4d1779554755.jpg",
+  "Saffron Rice": "https://www.themealdb.com/images/media/meals/cr2kyr1763793839.jpg",
+  "Plain Polao": "https://www.themealdb.com/images/media/meals/kos9av1699014767.jpg",
+  "Herb Rice": "https://www.themealdb.com/images/media/meals/5r5rvx1763287943.jpg",
+  "Steamed Rice": "https://www.themealdb.com/images/media/meals/kw92t41604181871.jpg",
+  "Vegetable Khichuri": "https://www.themealdb.com/images/media/meals/j8c1d51782772399.jpg",
+  "Jorda": "https://www.themealdb.com/images/media/meals/rsqwus1511640214.jpg",
+  "Chicken Fried Rice": "https://www.themealdb.com/images/media/meals/wuyd2h1765655837.jpg",
+
+  // Chicken, meat & mains
+  "Chicken Roast": "https://www.themealdb.com/images/media/meals/ro8mzj1763800655.jpg",
+  "Chicken Korma": "https://www.themealdb.com/images/media/meals/yxsurp1511304301.jpg",
+  "Chicken Curry": "https://www.themealdb.com/images/media/meals/wyxwsp1486979827.jpg",
+  "Chicken Tikka": "https://www.themealdb.com/images/media/meals/qptpvt1487339892.jpg",
+  "Chicken Lollipop": "https://www.themealdb.com/images/media/meals/feh9k21784665694.jpg",
+  "BBQ Wings": "https://www.themealdb.com/images/media/meals/4hzyvq1763792564.jpg",
+  "Beef Bhuna": "https://www.themealdb.com/images/media/meals/lqampv1762325397.jpg",
+  "Seekh Kebab": "https://www.themealdb.com/images/media/meals/04axct1763793018.jpg",
+  "Beef Chapli Kebab": "https://www.themealdb.com/images/media/meals/prjve31763486864.jpg",
+  "Egg Curry": "https://www.themealdb.com/images/media/meals/g373701551450225.jpg",
+  "Grilled Fish Fillet": "https://www.themealdb.com/images/media/meals/1548772327.jpg",
+  "Grilled Chicken Sandwich": "https://www.themealdb.com/images/media/meals/sbx7n71587673021.jpg",
+  "Mini Burgers": "https://www.themealdb.com/images/media/meals/vdwloy1713225718.jpg",
+  "Kacchi Roll": "https://www.themealdb.com/images/media/meals/swo87v1763595282.jpg",
+
+  // Pasta
+  "Pasta Alfredo": "https://www.themealdb.com/images/media/meals/0jv5gx1661040802.jpg",
+  "Creamy Pasta": "https://www.themealdb.com/images/media/meals/uquqtu1511178042.jpg",
+
+  // Sides, salads, snacks & drinks
+  "Borhani": "https://www.themealdb.com/images/media/meals/pjbaq11784731571.jpg",
+  "Begun Bhorta": "https://www.themealdb.com/images/media/meals/y7h0lq1683208991.jpg",
+  "Garden Salad": "https://www.themealdb.com/images/media/meals/bqx8mc1782684286.jpg",
+  "Garden Pasta Salad": "https://www.themealdb.com/images/media/meals/wvqpwt1468339226.jpg",
+  "Raita & Salad": "https://www.themealdb.com/images/media/meals/5q88l31784664151.jpg",
+  "Aloo Bharta": "https://www.themealdb.com/images/media/meals/1550441882.jpg",
+  "Tomato Chutney": "https://www.themealdb.com/images/media/meals/hkz4k71782590338.jpg",
+  "Mixed Vegetable": "https://www.themealdb.com/images/media/meals/6vi2cv1763075785.jpg",
+  "Dal Tadka": "https://www.themealdb.com/images/media/meals/wuxrtu1483564410.jpg",
+  "Naan & Chutney": "https://www.themealdb.com/images/media/meals/5mfmh01780158856.jpg",
+  "Garlic Bread": "https://www.themealdb.com/images/media/meals/lz9rw91779733434.jpg",
+  "Crispy French Fries": "https://www.themealdb.com/images/media/meals/j223gc1784579841.jpg",
+  "Vegetable Cutlet": "https://www.themealdb.com/images/media/meals/xjii2g1784836867.jpg",
+  "Grilled Corn": "https://www.themealdb.com/images/media/meals/k1if4d1782589892.jpg",
+
+  // Desserts & drinks
+  "Shahi Firni": "https://www.themealdb.com/images/media/meals/xqwwpy1483908697.jpg",
+  "Firni": "https://www.themealdb.com/images/media/meals/xqwwpy1483908697.jpg",
+  "Mishti Doi": "https://www.themealdb.com/images/media/meals/u1gisz1784732667.jpg",
+  "Roshogolla": "https://www.themealdb.com/images/media/meals/g6xb8m1764875029.jpg",
+  "Fudgy Brownie": "https://www.themealdb.com/images/media/meals/yypvst1511386427.jpg",
+  "Assorted Pastry": "https://www.themealdb.com/images/media/meals/wurrux1468416624.jpg",
+  "Chocolate Cake Slice": "https://www.themealdb.com/images/media/meals/tqtywx1468317395.jpg",
+  "Ice Cream Sundae": "https://www.themealdb.com/images/media/meals/1xscby1764790242.jpg",
+  "Cupcake Assortment": "https://www.themealdb.com/images/media/meals/yh3sg71763741307.jpg",
+  "Fresh Fruit Cup": "https://www.themealdb.com/images/media/meals/gkcdpl1764441325.jpg",
+  "Seasonal Fruit Juice": "https://www.themealdb.com/images/media/meals/pjbaq11784731571.jpg",
+  "Mint Lemonade": "https://www.themealdb.com/images/media/meals/pjbaq11784731571.jpg",
 };
 
 const MENUS: Record<PackageCategory, SeedMenuItem[][]> = {
@@ -436,6 +509,14 @@ const MENUS: Record<PackageCategory, SeedMenuItem[][]> = {
     ],
   ],
 };
+
+function withDishImage(item: SeedMenuItem): SeedMenuItemWithImage {
+  const image = DISH_IMAGES[item.name];
+  if (!image) {
+    throw new Error(`No menu photo configured for "${item.name}"`);
+  }
+  return { ...item, image };
+}
 
 const definitions: SeedDefinition[] = [
   // Wedding (12)
@@ -900,9 +981,7 @@ const bullets = definitions.map((definition, index) => {
   }
 
   const menuVariations = MENUS[definition.category];
-  const menuItems = menuVariations[index % menuVariations.length].map((item) => ({
-    ...item,
-  }));
+  const menuItems = menuVariations[index % menuVariations.length].map(withDishImage);
 
   const validated = createPackageSchema.parse({
     ...definition,

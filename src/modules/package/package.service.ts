@@ -4,6 +4,8 @@ import { AppError } from "../../infrastructure/error.middleware.js";
 import type {
   CreatePackageInput,
   ListPackagesQuery,
+  ManagerInfo,
+  PackageDetailResponse,
   PackageDocument,
   PackageResponse,
 } from "./package.model.js";
@@ -32,7 +34,11 @@ function serializePackage(doc: PackageDocument): PackageResponse {
       name: item.name,
       ...(item.description !== undefined ? { description: item.description } : {}),
       ...(item.category !== undefined ? { category: item.category } : {}),
+      ...(item.image !== undefined ? { image: item.image } : {}),
     })),
+    ...(doc.additionalInfo !== undefined
+      ? { additionalInfo: doc.additionalInfo }
+      : {}),
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt ?? doc.createdAt,
   };
@@ -99,7 +105,9 @@ export async function getPackages(
   };
 }
 
-export async function getPackageById(id: string): Promise<PackageResponse | null> {
+export async function getPackageById(
+  id: string
+): Promise<PackageDetailResponse | null> {
   if (!ObjectId.isValid(id)) {
     throw new AppError(400, "Invalid package id");
   }
@@ -109,7 +117,38 @@ export async function getPackageById(id: string): Promise<PackageResponse | null
     isDeleted: false,
   });
 
-  return doc ? serializePackage(doc) : null;
+  if (!doc) return null;
+
+  let managerInfo: ManagerInfo | null = null;
+  if (doc.managerId && ObjectId.isValid(doc.managerId)) {
+    const manager = await getDB()
+      .collection("user")
+      .findOne(
+        { _id: new ObjectId(doc.managerId) },
+        { projection: { name: 1, email: 1, phone: 1, businessInfo: 1 } }
+      );
+
+    if (manager) {
+      const business = (manager.businessInfo ?? {}) as Record<string, unknown>;
+      managerInfo = {
+        ...(manager.name ? { name: String(manager.name) } : {}),
+        ...(business.businessName
+          ? { businessName: String(business.businessName) }
+          : {}),
+        ...(manager.email ? { email: String(manager.email) } : {}),
+        ...(manager.phone ? { phone: String(manager.phone) } : {}),
+        ...(business.description
+          ? { description: String(business.description) }
+          : {}),
+        ...(business.address ? { address: String(business.address) } : {}),
+      };
+    }
+  }
+
+  return {
+    ...serializePackage(doc),
+    managerInfo,
+  };
 }
 
 export async function createPackage(
@@ -129,6 +168,9 @@ export async function createPackage(
     isAvailable: input.isAvailable,
     isDeleted: false,
     menuItems: input.menuItems,
+    ...(input.additionalInfo !== undefined
+      ? { additionalInfo: input.additionalInfo }
+      : {}),
     createdAt: now,
     updatedAt: now,
   };
