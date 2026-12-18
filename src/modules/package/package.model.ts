@@ -103,6 +103,7 @@ export const createPackageSchema = z.object({
   isAvailable: z.boolean().default(true),
   menuItems: z.array(menuItemSchema).default([]),
   additionalInfo: z.string().trim().optional(),
+  managerId: z.string().trim().optional(),
 });
 
 export const listPackagesQuerySchema = z

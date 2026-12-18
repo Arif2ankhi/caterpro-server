@@ -3,10 +3,13 @@ import Stripe from "stripe";
 import { getDB } from "../../infrastructure/db.js";
 import { AppError } from "../../infrastructure/error.middleware.js";
 import type { BookingDocument } from "../booking/booking.model.js";
+import { getCompletedUnpaidBookings } from "../booking/booking.service.js";
 import type {
+  AdminPaymentsResponse,
   CheckoutSessionResponse,
   CreateCheckoutSessionInput,
   ListTransactionsQuery,
+  ManagerPaymentsResponse,
   TransactionDocument,
   TransactionResponse,
   TransactionStatus,
@@ -28,7 +31,8 @@ function getStripe(): Stripe {
 }
 
 function paymentCurrency(): string {
-  return (process.env.STRIPE_CURRENCY || "usd").trim().toLowerCase();
+  // Stripe test mode supports BDT; fall back to usd only if overridden via env.
+  return (process.env.STRIPE_CURRENCY || "bdt").trim().toLowerCase();
 }
 
 function parseBookingId(id: string): ObjectId {
@@ -60,6 +64,10 @@ function clientUrl(): string {
 
 function transactions(): Collection<TransactionDocument> {
   return getDB().collection<TransactionDocument>("transactions");
+}
+
+function isSuccessfulStatus(status: string): boolean {
+  return status === "Succeeded" || status === "Paid";
 }
 
 interface LookupUser {
@@ -133,6 +141,7 @@ async function enrichTransactions(
       stripeSessionId: doc.stripeSessionId,
       transactionId: doc.transactionId,
       status: doc.status,
+      ...(doc.paidAt ? { paidAt: doc.paidAt } : {}),
       createdAt: doc.createdAt,
     };
   });
@@ -163,7 +172,11 @@ export async function getAllTransactions(
 ): Promise<TransactionResponse[]> {
   const filter: Filter<TransactionDocument> = {};
   if (query.status && query.status !== "All") {
-    filter.status = query.status as TransactionStatus;
+    if (query.status === "Paid") {
+      filter.status = { $in: ["Succeeded", "Paid"] } as unknown as TransactionStatus;
+    } else {
+      filter.status = query.status as TransactionStatus;
+    }
   }
   const docs = await transactions()
     .find(filter)
@@ -283,7 +296,7 @@ export async function createCheckoutSession(
   return { url: session.url, sessionId: session.id };
 }
 
-export async function verifyPayment(
+export async function verifyCheckoutSession(
   customerId: string,
   input: VerifyPaymentInput
 ): Promise<VerifyPaymentResponse> {
@@ -291,13 +304,15 @@ export async function verifyPayment(
   const stripe = getStripe();
   const session = await stripe.checkout.sessions.retrieve(input.sessionId);
 
-  if (
-    session.metadata?.bookingId &&
-    session.metadata.bookingId !== booking._id.toString()
-  ) {
+  if (session.metadata?.bookingId !== booking._id.toString()) {
     throw new AppError(409, "Checkout session does not match this booking");
   }
-
+  if (
+    session.metadata?.customerId &&
+    session.metadata.customerId !== booking.customerId
+  ) {
+    throw new AppError(409, "Checkout session does not match this customer");
+  }
   if (session.payment_status !== "paid") {
     throw new AppError(409, "Payment has not been completed yet");
   }
@@ -316,12 +331,23 @@ export async function verifyPayment(
       ? session.payment_intent
       : transaction?.transactionId || `txn_${session.id}`;
   const now = new Date();
+  const paidAt = booking.paidAt ?? transaction?.paidAt ?? now;
 
   if (transaction) {
-    if (transaction.status !== "Paid") {
+    const needsUpdate =
+      !isSuccessfulStatus(transaction.status) ||
+      transaction.transactionId !== transactionId ||
+      !transaction.paidAt;
+    if (needsUpdate) {
       await transactions().updateOne(
         { _id: transaction._id },
-        { $set: { status: "Paid", transactionId, createdAt: now } }
+        {
+          $set: {
+            status: "Succeeded",
+            transactionId,
+            paidAt,
+          },
+        }
       );
     }
   } else {
@@ -335,17 +361,24 @@ export async function verifyPayment(
       paymentMethod: "Stripe",
       stripeSessionId: session.id,
       transactionId,
-      status: "Paid",
+      status: "Succeeded",
+      paidAt,
       createdAt: now,
     });
   }
 
-  if (booking.paymentStatus !== "Paid") {
+  if (booking.paymentStatus !== "Paid" || !booking.paidAt) {
     await getDB()
       .collection<BookingDocument>("bookings")
       .updateOne(
         { _id: booking._id },
-        { $set: { paymentStatus: "Paid", updatedAt: now } }
+        {
+          $set: {
+            paymentStatus: "Paid",
+            paidAt,
+            updatedAt: now,
+          },
+        }
       );
   }
 
@@ -353,5 +386,81 @@ export async function verifyPayment(
     bookingId: booking._id.toString(),
     paymentStatus: "Paid",
     transactionId,
+    paidAt,
+  };
+}
+
+export async function verifyPayment(
+  customerId: string,
+  input: VerifyPaymentInput
+): Promise<VerifyPaymentResponse> {
+  return verifyCheckoutSession(customerId, input);
+}
+
+export async function getManagerPayments(
+  managerId: string
+): Promise<ManagerPaymentsResponse> {
+  const docs = await transactions()
+    .find({ managerId })
+    .sort({ createdAt: -1 })
+    .toArray();
+  const [transactionData, awaiting] = await Promise.all([
+    enrichTransactions(docs),
+    getCompletedUnpaidBookings(managerId),
+  ]);
+
+  const successful = docs.filter((doc) => isSuccessfulStatus(doc.status));
+  const pending = docs.filter((doc) => doc.status === "Pending");
+
+  return {
+    transactions: transactionData,
+    totalRevenueReceived: successful.reduce((sum, doc) => sum + doc.amount, 0),
+    successfulTransactions: successful.length,
+    pendingPayments: pending.length,
+    pendingPaymentsAmount: pending.reduce((sum, doc) => sum + doc.amount, 0),
+    completedAwaitingPayment: awaiting.length,
+    completedAwaitingPaymentAmount: awaiting.reduce(
+      (sum, booking) => sum + booking.totalAmount,
+      0
+    ),
+    awaitingPaymentBookings: awaiting,
+  };
+}
+
+export async function getAdminPayments(
+  query: ListTransactionsQuery = {}
+): Promise<AdminPaymentsResponse> {
+  const filter: Filter<TransactionDocument> = {};
+  if (query.status && query.status !== "All") {
+    if (query.status === "Paid") {
+      filter.status = { $in: ["Succeeded", "Paid"] } as unknown as TransactionStatus;
+    } else {
+      filter.status = query.status as TransactionStatus;
+    }
+  }
+
+  const [allDocs, filteredDocs, awaiting] = await Promise.all([
+    transactions().find({}).sort({ createdAt: -1 }).toArray(),
+    transactions().find(filter).sort({ createdAt: -1 }).toArray(),
+    getCompletedUnpaidBookings(),
+  ]);
+  const transactionData = await enrichTransactions(filteredDocs);
+
+  const successful = allDocs.filter((doc) => isSuccessfulStatus(doc.status));
+  const pending = allDocs.filter((doc) => doc.status === "Pending");
+
+  return {
+    transactions: transactionData,
+    completedUnpaidBookings: awaiting,
+    awaitingPaymentBookings: awaiting,
+    totalRevenueReceived: successful.reduce((sum, doc) => sum + doc.amount, 0),
+    successfulTransactions: successful.length,
+    pendingPayments: pending.length,
+    pendingPaymentsAmount: pending.reduce((sum, doc) => sum + doc.amount, 0),
+    completedAwaitingPayment: awaiting.length,
+    completedAwaitingPaymentAmount: awaiting.reduce(
+      (sum, booking) => sum + booking.totalAmount,
+      0
+    ),
   };
 }

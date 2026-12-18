@@ -23,6 +23,12 @@ router.get(
   bookingController.getManagerBookings
 );
 router.get(
+  "/admin",
+  verifyAuth,
+  authorizeRoles("admin"),
+  bookingController.getAllBookings
+);
+router.get(
   "/",
   verifyAuth,
   authorizeRoles("admin"),
@@ -41,6 +47,12 @@ router.patch(
   bookingController.cancelBooking
 );
 router.patch(
+  "/:id/decision",
+  verifyAuth,
+  authorizeRoles("manager"),
+  bookingController.decideBooking
+);
+router.patch(
   "/:id/accept",
   verifyAuth,
   authorizeRoles("manager"),
@@ -57,6 +69,12 @@ router.patch(
   verifyAuth,
   authorizeRoles("manager", "admin"),
   bookingController.updateBookingStatus
+);
+router.patch(
+  "/:id/assign-manager",
+  verifyAuth,
+  authorizeRoles("admin"),
+  bookingController.assignManager
 );
 
 export default router;

@@ -51,6 +51,7 @@ export interface BookingDocument {
   totalAmount: number;
   status: BookingStatus;
   paymentStatus: PaymentStatus;
+  paidAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -73,6 +74,7 @@ export interface BookingResponse {
   totalAmount: number;
   status: BookingStatus;
   paymentStatus: PaymentStatus;
+  paidAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -99,8 +101,40 @@ export const listBookingsQuerySchema = z.object({
   managerId: z.string().trim().optional(),
   customerId: z.string().trim().optional(),
   search: z.string().trim().optional(),
+  date: z.string().trim().optional(),
+});
+
+export const bookingDecisionSchema = z
+  .object({
+    decision: z.string().trim().optional(),
+    action: z.string().trim().optional(),
+    status: z.string().trim().optional(),
+  })
+  .transform((value, ctx) => {
+    const raw = (
+      value.decision ??
+      value.action ??
+      value.status ??
+      ""
+    ).toLowerCase();
+    if (["accept", "accepted", "confirm", "confirmed"].includes(raw)) {
+      return "accept" as const;
+    }
+    if (["reject", "rejected", "decline", "declined"].includes(raw)) {
+      return "reject" as const;
+    }
+    ctx.addIssue({
+      code: "custom",
+      message: "Decision must be accept or reject",
+    });
+    return z.NEVER;
+  });
+
+export const assignManagerSchema = z.object({
+  managerId: z.string().trim().min(1, "Manager is required"),
 });
 
 export type CreateBookingInput = z.infer<typeof createBookingSchema>;
 export type UpdateBookingStatusInput = z.infer<typeof updateBookingStatusSchema>;
 export type ListBookingsQuery = z.infer<typeof listBookingsQuerySchema>;
+export type BookingDecision = z.infer<typeof bookingDecisionSchema>;

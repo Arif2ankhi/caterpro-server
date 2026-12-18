@@ -9,6 +9,7 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "seed:packages": "tsx src/scripts/seedPackages.ts",
+    "backfill:manager": "tsx src/scripts/assignManager.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

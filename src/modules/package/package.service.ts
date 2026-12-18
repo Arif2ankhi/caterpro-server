@@ -1,6 +1,7 @@
 import { ObjectId, type Collection, type Filter, type Sort } from "mongodb";
 import { getDB } from "../../infrastructure/db.js";
 import { AppError } from "../../infrastructure/error.middleware.js";
+import { normalizeRoleValue } from "../profile/profile.service.js";
 import type {
   CreatePackageInput,
   ListPackagesQuery,
@@ -185,15 +186,45 @@ export async function getPackagesForAdmin(): Promise<PackageResponse[]> {
   return docs.map(serializePackage);
 }
 
+async function assertManagerExists(managerId: string): Promise<void> {
+  if (!ObjectId.isValid(managerId)) {
+    throw new AppError(400, "Invalid manager id");
+  }
+  const manager = await getDB()
+    .collection("user")
+    .findOne(
+      { _id: new ObjectId(managerId), role: { $regex: /^manager$/i } },
+      { projection: { _id: 1 } }
+    );
+  if (!manager) {
+    throw new AppError(400, "Selected user is not a manager");
+  }
+}
+
 export async function createPackage(
   input: CreatePackageInput,
-  managerId?: string
+  actor: { id: string; role: string }
 ): Promise<PackageResponse> {
+  const role = normalizeRoleValue(actor.role);
+  let resolvedManagerId: string | undefined;
+
+  if (role === "MANAGER") {
+    resolvedManagerId = actor.id;
+  } else if (role === "ADMIN") {
+    const requested = input.managerId?.trim();
+    if (requested) {
+      await assertManagerExists(requested);
+      resolvedManagerId = requested;
+    }
+  } else {
+    throw new AppError(403, "You do not have permission to create packages");
+  }
+
   const now = new Date();
 
   const doc: PackageDocument = {
     _id: new ObjectId(),
-    ...(managerId ? { managerId } : {}),
+    ...(resolvedManagerId ? { managerId: resolvedManagerId } : {}),
     image: input.image,
     name: input.name,
     description: input.description,

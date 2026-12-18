@@ -1,7 +1,13 @@
 import type { ObjectId } from "mongodb";
 import { z } from "zod";
+import type { BookingResponse } from "../booking/booking.model.js";
 
-export const TRANSACTION_STATUSES = ["Pending", "Paid", "Failed", "Refunded"] as const;
+export const TRANSACTION_STATUSES = [
+  "Pending",
+  "Succeeded",
+  "Failed",
+  "Refunded",
+] as const;
 export type TransactionStatus = (typeof TRANSACTION_STATUSES)[number];
 
 export interface TransactionDocument {
@@ -15,6 +21,7 @@ export interface TransactionDocument {
   stripeSessionId: string;
   transactionId: string;
   status: TransactionStatus;
+  paidAt?: Date;
   createdAt: Date;
 }
 
@@ -33,7 +40,31 @@ export interface TransactionResponse {
   stripeSessionId: string;
   transactionId: string;
   status: TransactionStatus;
+  paidAt?: Date;
   createdAt: Date;
+}
+
+export interface ManagerPaymentsResponse {
+  transactions: TransactionResponse[];
+  totalRevenueReceived: number;
+  successfulTransactions: number;
+  pendingPayments: number;
+  pendingPaymentsAmount: number;
+  completedAwaitingPayment: number;
+  completedAwaitingPaymentAmount: number;
+  awaitingPaymentBookings: BookingResponse[];
+}
+
+export interface AdminPaymentsResponse {
+  transactions: TransactionResponse[];
+  completedUnpaidBookings: BookingResponse[];
+  awaitingPaymentBookings: BookingResponse[];
+  totalRevenueReceived: number;
+  successfulTransactions: number;
+  pendingPayments: number;
+  pendingPaymentsAmount: number;
+  completedAwaitingPayment: number;
+  completedAwaitingPaymentAmount: number;
 }
 
 export const listTransactionsQuerySchema = z.object({
@@ -58,6 +89,7 @@ export interface VerifyPaymentResponse {
   bookingId: string;
   paymentStatus: "Paid";
   transactionId: string;
+  paidAt?: Date;
 }
 
 export type ListTransactionsQuery = z.infer<typeof listTransactionsQuerySchema>;

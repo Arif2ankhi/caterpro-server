@@ -4,6 +4,7 @@ import { AppError } from "../../infrastructure/error.middleware.js";
 import type { PackageDocument } from "../package/package.model.js";
 import { normalizeRoleValue } from "../profile/profile.service.js";
 import type {
+  BookingDecision,
   BookingDocument,
   BookingResponse,
   BookingStatus,
@@ -66,6 +67,7 @@ function serializeBooking(
     totalAmount: doc.totalAmount,
     status: doc.status,
     paymentStatus: doc.paymentStatus,
+    ...(doc.paidAt ? { paidAt: doc.paidAt } : {}),
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt ?? doc.createdAt,
   };
@@ -225,20 +227,67 @@ export async function getAllBookings(
   if (query.managerId) filter.managerId = query.managerId;
   if (query.customerId) filter.customerId = query.customerId;
 
+  if (query.date) {
+    const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(query.date);
+    const parsed = new Date(
+      dateOnly ? `${query.date}T00:00:00.000Z` : query.date
+    );
+    if (!Number.isNaN(parsed.getTime())) {
+      const start = new Date(
+        Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate())
+      );
+      const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+      filter.eventDate = { $gte: start, $lt: end };
+    }
+  }
+
   if (query.search) {
     const regex = { $regex: escapeRegex(query.search), $options: "i" };
     const matchedUsers = await getDB()
       .collection("user")
-      .find({ $or: [{ name: regex }, { email: regex }] }, { projection: { _id: 1 } })
+      .find(
+        {
+          $or: [
+            { name: regex },
+            { email: regex },
+            { "businessInfo.businessName": regex },
+          ],
+        },
+        { projection: { _id: 1 } }
+      )
       .toArray();
     const ids = matchedUsers.map((user) => String(user._id));
-    filter.customerId = { $in: ids };
-    if (ids.length === 0) return [];
+    const searchConditions: Record<string, unknown>[] = [
+      { "packageSnapshot.name": regex },
+      { eventType: regex },
+      { location: regex },
+    ];
+    if (ids.length > 0) {
+      searchConditions.push({ customerId: { $in: ids } });
+      searchConditions.push({ managerId: { $in: ids } });
+    }
+    filter.$or = searchConditions;
   }
 
   const docs = await bookings()
     .find(filter)
     .sort({ createdAt: -1 })
+    .toArray();
+  return enrichBookings(docs);
+}
+
+export async function getCompletedUnpaidBookings(
+  managerId?: string
+): Promise<BookingResponse[]> {
+  const filter: Filter<BookingDocument> = {
+    status: "Completed",
+    paymentStatus: { $ne: "Paid" },
+  };
+  if (managerId) filter.managerId = managerId;
+
+  const docs = await bookings()
+    .find(filter)
+    .sort({ eventDate: -1, createdAt: -1 })
     .toArray();
   return enrichBookings(docs);
 }
@@ -280,34 +329,69 @@ export async function cancelBooking(
   return result;
 }
 
-export async function acceptBooking(
+export async function decideBooking(
   id: string,
-  managerId: string
+  managerId: string,
+  decision: BookingDecision
 ): Promise<BookingResponse> {
   const doc = await findOwnedBooking(id, managerId);
   if (doc.status !== "Pending") {
-    throw new AppError(409, "Only Pending booking requests can be accepted");
+    throw new AppError(
+      409,
+      decision === "accept"
+        ? "Only Pending booking requests can be accepted"
+        : "Only Pending booking requests can be rejected"
+    );
   }
+  const nextStatus: BookingStatus = decision === "accept" ? "Confirmed" : "Rejected";
   await bookings().updateOne(
     { _id: doc._id },
-    { $set: { status: "Confirmed", updatedAt: new Date() } }
+    { $set: { status: nextStatus, updatedAt: new Date() } }
   );
   const updated = await findBooking(id);
   const [result] = await enrichBookings([updated]);
   return result;
 }
 
+export async function acceptBooking(
+  id: string,
+  managerId: string
+): Promise<BookingResponse> {
+  return decideBooking(id, managerId, "accept");
+}
+
 export async function rejectBooking(
   id: string,
   managerId: string
 ): Promise<BookingResponse> {
-  const doc = await findOwnedBooking(id, managerId);
-  if (doc.status !== "Pending") {
-    throw new AppError(409, "Only Pending booking requests can be rejected");
+  return decideBooking(id, managerId, "reject");
+}
+
+export async function assignManager(
+  id: string,
+  managerId: string
+): Promise<BookingResponse> {
+  const doc = await findBooking(id);
+  const trimmed = managerId.trim();
+  if (!ObjectId.isValid(trimmed)) {
+    throw new AppError(400, "Invalid manager id");
   }
+  const manager = await getDB()
+    .collection("user")
+    .findOne(
+      {
+        _id: new ObjectId(trimmed),
+        role: { $regex: /^manager$/i },
+      },
+      { projection: { _id: 1 } }
+    );
+  if (!manager) {
+    throw new AppError(400, "Selected user is not a manager");
+  }
+
   await bookings().updateOne(
     { _id: doc._id },
-    { $set: { status: "Rejected", updatedAt: new Date() } }
+    { $set: { managerId: trimmed, updatedAt: new Date() } }
   );
   const updated = await findBooking(id);
   const [result] = await enrichBookings([updated]);

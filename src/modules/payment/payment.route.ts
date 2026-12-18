@@ -11,6 +11,12 @@ router.post(
   paymentController.createCheckoutSession
 );
 router.post(
+  "/verify-session",
+  verifyAuth,
+  authorizeRoles("customer"),
+  paymentController.verifySession
+);
+router.post(
   "/verify",
   verifyAuth,
   authorizeRoles("customer"),
@@ -23,10 +29,22 @@ router.get(
   paymentController.getCustomerHistory
 );
 router.get(
+  "/manager",
+  verifyAuth,
+  authorizeRoles("manager"),
+  paymentController.getManagerPayments
+);
+router.get(
   "/manager/history",
   verifyAuth,
   authorizeRoles("manager"),
   paymentController.getManagerHistory
+);
+router.get(
+  "/admin",
+  verifyAuth,
+  authorizeRoles("admin"),
+  paymentController.getAdminPayments
 );
 router.get(
   "/admin/history",

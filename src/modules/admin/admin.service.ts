@@ -69,14 +69,14 @@ export async function getStats(): Promise<AdminStatsResponse> {
     db
       .collection("bookings")
       .aggregate<{ count: number; amount: number }>([
-        { $match: { status: "Completed", paymentStatus: "Unpaid" } },
+        { $match: { status: "Completed", paymentStatus: { $ne: "Paid" } } },
         { $group: { _id: null, count: { $sum: 1 }, amount: { $sum: "$totalAmount" } } },
       ])
       .toArray(),
     db
       .collection("transactions")
       .aggregate<{ total: number }>([
-        { $match: { status: "Paid" } },
+        { $match: { status: { $in: ["Succeeded", "Paid"] } } },
         { $group: { _id: null, total: { $sum: "$amount" } } },
       ])
       .toArray(),
@@ -112,7 +112,7 @@ export async function getStats(): Promise<AdminStatsResponse> {
     awaitingPaymentCount: awaitingRows[0]?.count ?? 0,
     awaitingPaymentAmount: awaitingRows[0]?.amount ?? 0,
     totalRevenue: revenueRows[0]?.total ?? 0,
-    paidTransactions: transactionCounts.Paid ?? 0,
+    paidTransactions: (transactionCounts.Succeeded ?? 0) + (transactionCounts.Paid ?? 0),
     pendingTransactions: transactionCounts.Pending ?? 0,
     totalTransactions: Object.values(transactionCounts).reduce(
       (sum, count) => sum + count,
@@ -242,7 +242,7 @@ export async function listManagers(): Promise<AdminManagerResponse[]> {
     db
       .collection("transactions")
       .aggregate<{ _id: string; total: number }>([
-        { $match: { managerId: { $in: managerIds }, status: "Paid" } },
+        { $match: { managerId: { $in: managerIds }, status: { $in: ["Succeeded", "Paid"] } } },
         { $group: { _id: "$managerId", total: { $sum: "$amount" } } },
       ])
       .toArray(),

@@ -5,7 +5,18 @@ import * as packageController from "./package.controller.js";
 const router = Router();
 
 router.get("/", packageController.getPackages);
-router.post("/", packageController.createPackage);
+router.post(
+  "/",
+  verifyAuth,
+  authorizeRoles("manager", "admin"),
+  packageController.createPackage
+);
+router.get(
+  "/manager",
+  verifyAuth,
+  authorizeRoles("manager"),
+  packageController.getMyPackages
+);
 router.get(
   "/manage/mine",
   verifyAuth,

@@ -23,7 +23,10 @@ export async function getPackageById(req: Request, res: Response): Promise<void>
 
 export async function createPackage(req: Request, res: Response): Promise<void> {
   const input = createPackageSchema.parse(req.body);
-  const data = await packageService.createPackage(input);
+  const data = await packageService.createPackage(input, {
+    id: req.user!.id,
+    role: req.user!.role,
+  });
   res.status(201).json({ success: true, data });
 }
 
@@ -34,7 +37,10 @@ export async function getMyPackages(req: Request, res: Response): Promise<void> 
 
 export async function createManagedPackage(req: Request, res: Response): Promise<void> {
   const input = createPackageSchema.parse(req.body);
-  const data = await packageService.createPackage(input, req.user!.id);
+  const data = await packageService.createPackage(input, {
+    id: req.user!.id,
+    role: req.user!.role,
+  });
   res.status(201).json({ success: true, data });
 }
 
