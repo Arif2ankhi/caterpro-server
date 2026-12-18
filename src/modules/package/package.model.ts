@@ -87,9 +87,11 @@ export const createPackageSchema = z.object({
     .url("Package image must be a valid URL"),
   name: z.string().trim().min(1, "Package name is required"),
   description: z.string().trim().min(1, "Short description is required"),
-  category: z.enum(PACKAGE_CATEGORIES, {
-    message: "Please choose a valid catering category",
-  }),
+  category: z
+    .string()
+    .trim()
+    .min(1, "Please choose a valid catering category")
+    .max(80, "Category name is too long"),
   pricePerPerson: z.coerce
     .number()
     .positive("Price per person must be greater than 0"),

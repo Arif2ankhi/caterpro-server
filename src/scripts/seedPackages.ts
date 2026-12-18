@@ -2,14 +2,13 @@ import "dotenv/config";
 import { getDB, connectDB, closeDB } from "../infrastructure/db.js";
 import {
   createPackageSchema,
-  type PackageCategory,
   type PackageDocument,
 } from "../modules/package/package.model.js";
 
 interface SeedDefinition {
   name: string;
   description: string;
-  category: PackageCategory;
+  category: string;
   pricePerPerson: number;
   minGuests: number;
 }
@@ -24,8 +23,8 @@ interface SeedMenuItemWithImage extends SeedMenuItem {
   image: string;
 }
 
-// 60 distinct food photos (12 per category), all verified reachable.
-const PACKAGE_IMAGES: Record<PackageCategory, string[]> = {
+// 70 distinct food photos (12 per original category + 10 for Marriage Anniversary), all verified reachable.
+const PACKAGE_IMAGES: Record<string, string[]> = {
   Wedding: [
     "https://www.themealdb.com/images/media/meals/8rfd4q1764112993.jpg",
     "https://www.themealdb.com/images/media/meals/13fg4j1764441982.jpg",
@@ -95,6 +94,18 @@ const PACKAGE_IMAGES: Record<PackageCategory, string[]> = {
     "https://www.themealdb.com/images/media/meals/ymk7gt1783803106.jpg",
     "https://www.themealdb.com/images/media/meals/pa03n41777540582.jpg",
     "https://www.themealdb.com/images/media/meals/ejht7k1780092390.jpg",
+  ],
+  "Marriage Anniversary": [
+    "https://www.themealdb.com/images/media/meals/4kzx4d1779554755.jpg",
+    "https://www.themealdb.com/images/media/meals/xrttsx1487339558.jpg",
+    "https://www.themealdb.com/images/media/meals/cr2kyr1763793839.jpg",
+    "https://www.themealdb.com/images/media/meals/kos9av1699014767.jpg",
+    "https://www.themealdb.com/images/media/meals/rsqwus1511640214.jpg",
+    "https://www.themealdb.com/images/media/meals/yxsurp1511304301.jpg",
+    "https://www.themealdb.com/images/media/meals/qptpvt1487339892.jpg",
+    "https://www.themealdb.com/images/media/meals/ro8mzj1763800655.jpg",
+    "https://www.themealdb.com/images/media/meals/wyxwsp1486979827.jpg",
+    "https://www.themealdb.com/images/media/meals/5r5rvx1763287943.jpg",
   ],
 };
 
@@ -167,7 +178,7 @@ const DISH_IMAGES: Record<string, string> = {
   "Mint Lemonade": "https://www.themealdb.com/images/media/meals/pjbaq11784731571.jpg",
 };
 
-const MENUS: Record<PackageCategory, SeedMenuItem[][]> = {
+const MENUS: Record<string, SeedMenuItem[][]> = {
   Wedding: [
     [
       {
@@ -504,6 +515,74 @@ const MENUS: Record<PackageCategory, SeedMenuItem[][]> = {
       {
         name: "Firni",
         description: "Rose-scented rice pudding with nuts.",
+        category: "Dessert",
+      },
+    ],
+  ],
+  "Marriage Anniversary": [
+    [
+      {
+        name: "Kacchi Biryani",
+        description: "Slow-cooked mutton kacchi with saffron basmati rice.",
+        category: "Main Course",
+      },
+      {
+        name: "Chicken Roast",
+        description: "Tender roast chicken in a rich Mughlai gravy.",
+        category: "Main Course",
+      },
+      {
+        name: "Borhani",
+        description: "Chilled spiced yogurt drink with mint.",
+        category: "Beverage",
+      },
+      {
+        name: "Shahi Firni",
+        description: "Rose-scented rice pudding topped with pistachios.",
+        category: "Dessert",
+      },
+    ],
+    [
+      {
+        name: "Saffron Rice",
+        description: "Basmati rice tossed with saffron, fried onion and ghee.",
+        category: "Main Course",
+      },
+      {
+        name: "Chicken Korma",
+        description: "Mild almond and yogurt chicken curry.",
+        category: "Main Course",
+      },
+      {
+        name: "Garden Salad",
+        description: "Crisp greens, cucumber and lemon dressing.",
+        category: "Starter",
+      },
+      {
+        name: "Jorda",
+        description: "Sweet saffron rice with raisins and nuts.",
+        category: "Dessert",
+      },
+    ],
+    [
+      {
+        name: "Morog Polao",
+        description: "Fragrant chicken pilaf with ghee and green chili.",
+        category: "Main Course",
+      },
+      {
+        name: "Beef Bhuna",
+        description: "Slow-braised beef in a caramelized onion gravy.",
+        category: "Main Course",
+      },
+      {
+        name: "Begun Bhorta",
+        description: "Smoky mashed eggplant with mustard oil.",
+        category: "Side",
+      },
+      {
+        name: "Mishti Doi",
+        description: "Caramelized sweet yogurt served chilled.",
         category: "Dessert",
       },
     ],
@@ -948,23 +1027,91 @@ const definitions: SeedDefinition[] = [
     pricePerPerson: 620,
     minGuests: 30,
   },
+
+  // Marriage Anniversary (10)
+  {
+    name: "Silver Anniversary Dinner",
+    description: "A candlelit silver-jubilee spread of kacchi, roast chicken, borhani and shahi firni.",
+    category: "Marriage Anniversary",
+    pricePerPerson: 780,
+    minGuests: 30,
+  },
+  {
+    name: "Golden Jubilee Anniversary Feast",
+    description: "A grand golden-jubilee banquet with saffron rice, chicken korma, salad and jorda.",
+    category: "Marriage Anniversary",
+    pricePerPerson: 920,
+    minGuests: 60,
+  },
+  {
+    name: "Romantic Candlelight Anniversary Menu",
+    description: "An intimate anniversary dinner of morog polao, beef bhuna and sweet mishti doi.",
+    category: "Marriage Anniversary",
+    pricePerPerson: 680,
+    minGuests: 20,
+  },
+  {
+    name: "Rose & Saffron Anniversary Banquet",
+    description: "A fragrant celebration menu with kacchi biryani, chicken roast, borhani and firni.",
+    category: "Marriage Anniversary",
+    pricePerPerson: 860,
+    minGuests: 50,
+  },
+  {
+    name: "Ruby Anniversary Family Spread",
+    description: "A warm ruby-jubilee family meal of morog polao, beef bhuna, begun bhorta and misti doi.",
+    category: "Marriage Anniversary",
+    pricePerPerson: 740,
+    minGuests: 40,
+  },
+  {
+    name: "Pearl Anniversary Garden Dinner",
+    description: "A gentle anniversary dinner with saffron rice, chicken korma, garden salad and jorda.",
+    category: "Marriage Anniversary",
+    pricePerPerson: 700,
+    minGuests: 25,
+  },
+  {
+    name: "Diamond Anniversary Grand Buffet",
+    description: "A diamond-jubilee buffet featuring kacchi biryani, roast chicken, borhani and shahi firni.",
+    category: "Marriage Anniversary",
+    pricePerPerson: 980,
+    minGuests: 80,
+  },
+  {
+    name: "Intimate Anniversary Polao Dinner",
+    description: "A cozy two-course anniversary dinner of morog polao, begun bhorta and misti doi.",
+    category: "Marriage Anniversary",
+    pricePerPerson: 620,
+    minGuests: 15,
+  },
+  {
+    name: "Emerald Anniversary Celebration Menu",
+    description: "A lively emerald-jubilee menu with saffron rice, chicken korma, garden salad and jorda.",
+    category: "Marriage Anniversary",
+    pricePerPerson: 820,
+    minGuests: 45,
+  },
+  {
+    name: "Sweet Memory Anniversary Brunch",
+    description: "A relaxed anniversary brunch with kacchi, borhani, salad and sweet shahi firni.",
+    category: "Marriage Anniversary",
+    pricePerPerson: 580,
+    minGuests: 20,
+  },
 ];
 
 const allPoolImages = Object.values(PACKAGE_IMAGES).flat();
-if (allPoolImages.length !== 60) {
-  throw new Error(`Expected 60 unique package images, got ${allPoolImages.length}`);
+if (allPoolImages.length !== 70) {
+  throw new Error(`Expected 70 unique package images, got ${allPoolImages.length}`);
 }
 if (new Set(allPoolImages).size !== allPoolImages.length) {
   throw new Error("Package image URLs must be unique across all categories");
 }
 
-const categoryCounts: Record<PackageCategory, number> = {
-  Wedding: 0,
-  Corporate: 0,
-  Birthday: 0,
-  Outdoor: 0,
-  "Family Gathering": 0,
-};
+const categoryCounts: Record<string, number> = Object.fromEntries(
+  Object.keys(PACKAGE_IMAGES).map((category) => [category, 0])
+);
 
 const bullets = definitions.map((definition, index) => {
   if (definition.pricePerPerson < 500 || definition.pricePerPerson > 1000) {
@@ -994,8 +1141,8 @@ const bullets = definitions.map((definition, index) => {
   return validated;
 });
 
-if (bullets.length !== 60) {
-  throw new Error(`Expected 60 packages, got ${bullets.length}`);
+if (bullets.length !== 70) {
+  throw new Error(`Expected 70 packages, got ${bullets.length}`);
 }
 if (new Set(bullets.map((pkg) => pkg.name)).size !== bullets.length) {
   throw new Error("Seed package names must be unique");
@@ -1005,11 +1152,19 @@ if (new Set(bullets.map((pkg) => pkg.image)).size !== bullets.length) {
 }
 
 async function seedPackages(): Promise<void> {
+  const onlyCategory = process.argv.slice(2).find((arg) => !arg.startsWith("--"));
+  const packagesToSeed = onlyCategory
+    ? bullets.filter((pkg) => pkg.category === onlyCategory)
+    : bullets;
+  if (packagesToSeed.length === 0) {
+    throw new Error(`No seed packages match category "${onlyCategory}"`);
+  }
+
   await connectDB();
   const collection = getDB().collection<PackageDocument>("packages");
   const now = new Date();
 
-  const operations = bullets.map((pkg) => ({
+  const operations = packagesToSeed.map((pkg) => ({
     updateOne: {
       filter: { name: pkg.name },
       update: {
@@ -1036,13 +1191,15 @@ async function seedPackages(): Promise<void> {
 
   const result = await collection.bulkWrite(operations, { ordered: false });
   const seededCount = await collection.countDocuments({
-    name: { $in: bullets.map((pkg) => pkg.name) },
+    name: { $in: packagesToSeed.map((pkg) => pkg.name) },
   });
 
   console.log(
     `[seed] upserted=${result.upsertedCount} modified=${result.modifiedCount} matched=${result.matchedCount}`
   );
-  console.log(`[seed] ${seededCount} catering packages are stored in "packages"`);
+  console.log(
+    `[seed] ${seededCount} catering packages${onlyCategory ? ` in "${onlyCategory}"` : ""} are stored in "packages"`
+  );
 
   await closeDB();
 }
