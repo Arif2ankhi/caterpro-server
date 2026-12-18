@@ -47,6 +47,7 @@ export interface PackageDocument {
 
 export interface PackageResponse {
   _id: string;
+  managerId?: string;
   image: string;
   name: string;
   description: string;
@@ -120,5 +121,12 @@ export const listPackagesQuerySchema = z
     { message: "minPrice must be less than or equal to maxPrice", path: ["minPrice"] }
   );
 
+export const updatePackageSchema = createPackageSchema
+  .partial()
+  .refine((data) => Object.keys(data).length > 0, {
+    message: "At least one field must be provided",
+  });
+
 export type CreatePackageInput = z.infer<typeof createPackageSchema>;
+export type UpdatePackageInput = z.infer<typeof updatePackageSchema>;
 export type ListPackagesQuery = z.infer<typeof listPackagesQuerySchema>;

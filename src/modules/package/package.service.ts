@@ -8,6 +8,7 @@ import type {
   PackageDetailResponse,
   PackageDocument,
   PackageResponse,
+  UpdatePackageInput,
 } from "./package.model.js";
 
 function packages(): Collection<PackageDocument> {
@@ -18,9 +19,10 @@ function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function serializePackage(doc: PackageDocument): PackageResponse {
+export function serializePackage(doc: PackageDocument): PackageResponse {
   return {
     _id: doc._id.toString(),
+    ...(doc.managerId ? { managerId: doc.managerId } : {}),
     image: doc.image,
     name: doc.name,
     description: doc.description,
@@ -61,6 +63,18 @@ export async function getPackages(
     isDeleted: false,
     isAvailable: true,
   };
+
+  const inactiveManagers = await getDB()
+    .collection("user")
+    .find(
+      { status: { $regex: /^inactive$/i } },
+      { projection: { _id: 1 } }
+    )
+    .toArray();
+  const inactiveManagerIds = inactiveManagers.map((user) => String(user._id));
+  if (inactiveManagerIds.length > 0) {
+    filter.managerId = { $nin: inactiveManagerIds };
+  }
 
   if (query.search) {
     filter.name = { $regex: escapeRegex(query.search), $options: "i" };
@@ -125,10 +139,12 @@ export async function getPackageById(
       .collection("user")
       .findOne(
         { _id: new ObjectId(doc.managerId) },
-        { projection: { name: 1, email: 1, phone: 1, businessInfo: 1 } }
+        { projection: { name: 1, email: 1, phone: 1, businessInfo: 1, status: 1 } }
       );
 
     if (manager) {
+      const managerStatus = String(manager.status ?? "active").toLowerCase();
+      if (managerStatus !== "active") return null;
       const business = (manager.businessInfo ?? {}) as Record<string, unknown>;
       managerInfo = {
         ...(manager.name ? { name: String(manager.name) } : {}),
@@ -151,13 +167,30 @@ export async function getPackageById(
   };
 }
 
+export async function getManagerPackages(
+  managerId: string
+): Promise<PackageResponse[]> {
+  const docs = await packages()
+    .find({ managerId, isDeleted: false })
+    .sort({ createdAt: -1 })
+    .toArray();
+  return docs.map(serializePackage);
+}
+
+export async function getPackagesForAdmin(): Promise<PackageResponse[]> {
+  const docs = await packages().find({}).sort({ createdAt: -1 }).toArray();
+  return docs.map(serializePackage);
+}
+
 export async function createPackage(
-  input: CreatePackageInput
+  input: CreatePackageInput,
+  managerId?: string
 ): Promise<PackageResponse> {
   const now = new Date();
 
   const doc: PackageDocument = {
     _id: new ObjectId(),
+    ...(managerId ? { managerId } : {}),
     image: input.image,
     name: input.name,
     description: input.description,
@@ -177,4 +210,61 @@ export async function createPackage(
 
   await packages().insertOne(doc);
   return serializePackage(doc);
+}
+
+async function findOwnedPackage(
+  id: string,
+  actor: { id: string; role: string }
+): Promise<PackageDocument> {
+  if (!ObjectId.isValid(id)) {
+    throw new AppError(400, "Invalid package id");
+  }
+  const doc = await packages().findOne({
+    _id: new ObjectId(id),
+    isDeleted: false,
+  });
+  if (!doc) {
+    throw new AppError(404, "Package not found");
+  }
+  if (actor.role !== "ADMIN" && doc.managerId !== actor.id) {
+    throw new AppError(403, "You can only manage your own packages");
+  }
+  return doc;
+}
+
+export async function updatePackage(
+  id: string,
+  input: UpdatePackageInput,
+  actor: { id: string; role: string }
+): Promise<PackageResponse> {
+  const existing = await findOwnedPackage(id, actor);
+
+  const update: Record<string, unknown> = { updatedAt: new Date() };
+  if (input.image !== undefined) update.image = input.image;
+  if (input.name !== undefined) update.name = input.name;
+  if (input.description !== undefined) update.description = input.description;
+  if (input.category !== undefined) update.category = input.category;
+  if (input.pricePerPerson !== undefined) update.pricePerPerson = input.pricePerPerson;
+  if (input.minGuests !== undefined) update.minGuests = input.minGuests;
+  if (input.isMostRequested !== undefined) update.isMostRequested = input.isMostRequested;
+  if (input.isAvailable !== undefined) update.isAvailable = input.isAvailable;
+  if (input.menuItems !== undefined) update.menuItems = input.menuItems;
+  if (input.additionalInfo !== undefined) update.additionalInfo = input.additionalInfo;
+
+  await packages().updateOne({ _id: existing._id }, { $set: update });
+  const updated = await packages().findOne({ _id: existing._id });
+  if (!updated) throw new AppError(404, "Package not found");
+  return serializePackage(updated);
+}
+
+export async function softDeletePackage(
+  id: string,
+  actor: { id: string; role: string }
+): Promise<{ _id: string }> {
+  const existing = await findOwnedPackage(id, actor);
+  await packages().updateOne(
+    { _id: existing._id },
+    { $set: { isDeleted: true, isAvailable: false, updatedAt: new Date() } }
+  );
+  return { _id: existing._id.toString() };
 }

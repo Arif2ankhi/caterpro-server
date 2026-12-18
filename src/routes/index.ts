@@ -1,7 +1,11 @@
 import { Router } from "express";
 import { getDB } from "../infrastructure/db.js";
+import adminRoutes from "../modules/admin/admin.route.js";
+import bookingRoutes from "../modules/booking/booking.route.js";
 import categoryRoutes from "../modules/category/category.route.js";
 import packageRoutes from "../modules/package/package.route.js";
+import paymentRoutes from "../modules/payment/payment.route.js";
+import profileRoutes from "../modules/profile/profile.route.js";
 
 const router = Router();
 
@@ -26,7 +30,11 @@ router.get("/health", async (_req, res) => {
   });
 });
 
+router.use("/admin", adminRoutes);
+router.use("/bookings", bookingRoutes);
 router.use("/categories", categoryRoutes);
 router.use("/packages", packageRoutes);
+router.use("/payments", paymentRoutes);
+router.use("/profile", profileRoutes);
 
 export default router;
