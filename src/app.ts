@@ -1,5 +1,6 @@
 import cors from "cors";
 import express from "express";
+import { connectDB } from "./infrastructure/db.js";
 import { errorHandler, notFoundHandler } from "./infrastructure/error.middleware.js";
 import apiRoutes from "./routes/index.js";
 
@@ -31,6 +32,15 @@ app.use(express.urlencoded({ extended: true }));
 
 app.get("/", (_req, res) => {
   res.type("text/plain").send("CaterPro is Running");
+});
+
+app.use("/api/v1", async (_req, _res, next) => {
+  try {
+    await connectDB();
+    next();
+  } catch (error) {
+    next(error);
+  }
 });
 
 app.use("/api/v1", apiRoutes);
