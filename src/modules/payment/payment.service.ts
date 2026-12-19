@@ -62,8 +62,23 @@ function clientUrl(): string {
     .trim();
 }
 
+let transactionIndexPromise: Promise<string> | null = null;
+
 function transactions(): Collection<TransactionDocument> {
-  return getDB().collection<TransactionDocument>("transactions");
+  const collection = getDB().collection<TransactionDocument>("transactions");
+  if (!transactionIndexPromise) {
+    transactionIndexPromise = collection
+      .createIndex(
+        { transactionId: 1 },
+        { unique: true, sparse: true, name: "transactionId_unique_sparse" }
+      )
+      .catch((error: unknown) => {
+        transactionIndexPromise = null;
+        console.error("Failed to ensure transactionId index", error);
+        return "";
+      });
+  }
+  return collection;
 }
 
 function isSuccessfulStatus(status: string): boolean {
