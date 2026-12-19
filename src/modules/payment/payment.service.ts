@@ -263,8 +263,8 @@ export async function createCheckoutSession(
       customerId: booking.customerId,
       managerId: booking.managerId,
     },
-    success_url: `${baseUrl}/dashboard/customer/bookings/${bookingId}?payment=success&session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${baseUrl}/dashboard/customer/bookings/${bookingId}?payment=cancelled`,
+    success_url: `${baseUrl}/payment/success?session_id={CHECKOUT_SESSION_ID}&booking_id=${bookingId}`,
+    cancel_url: `${baseUrl}/payment/cancel?booking_id=${bookingId}`,
   });
 
   if (!session.url) {
@@ -322,14 +322,21 @@ export async function verifyCheckoutSession(
     throw new AppError(409, "Paid amount does not match the booking total");
   }
 
+  const userDoc = await getDB()
+    .collection("user")
+    .findOne({ _id: new ObjectId(booking.customerId) }, { projection: { name: 1, email: 1 } });
+
   const transaction = await transactions().findOne({
     stripeSessionId: input.sessionId,
   });
 
-  const transactionId =
-    typeof session.payment_intent === "string"
-      ? session.payment_intent
-      : transaction?.transactionId || `txn_${session.id}`;
+  const customerName = userDoc?.name ? String(userDoc.name) : undefined;
+  const customerEmail = userDoc?.email ? String(userDoc.email) : undefined;
+  const transactionId = (typeof session.payment_intent === "string" ? session.payment_intent : null) || session.id;
+  const packageName = booking.packageSnapshot?.name;
+  const eventDate = booking.eventDate;
+  const guestCount = booking.guestCount;
+  const amount = booking.totalAmount;
   const now = new Date();
   const paidAt = booking.paidAt ?? transaction?.paidAt ?? now;
 
@@ -385,7 +392,13 @@ export async function verifyCheckoutSession(
   return {
     bookingId: booking._id.toString(),
     paymentStatus: "Paid",
+    ...(customerName ? { customerName } : {}),
+    ...(customerEmail ? { customerEmail } : {}),
     transactionId,
+    ...(packageName ? { packageName } : {}),
+    eventDate,
+    guestCount,
+    amount,
     paidAt,
   };
 }

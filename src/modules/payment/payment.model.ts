@@ -88,7 +88,13 @@ export interface CheckoutSessionResponse {
 export interface VerifyPaymentResponse {
   bookingId: string;
   paymentStatus: "Paid";
+  customerName?: string;
+  customerEmail?: string;
   transactionId: string;
+  packageName?: string;
+  eventDate?: Date;
+  guestCount?: number;
+  amount?: number;
   paidAt?: Date;
 }
 
