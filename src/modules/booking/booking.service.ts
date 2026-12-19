@@ -127,6 +127,12 @@ export async function createBooking(
     throw new AppError(400, "Invalid package id");
   }
 
+  const startOfTodayUtc = new Date();
+  startOfTodayUtc.setUTCHours(0, 0, 0, 0);
+  if (input.eventDate.getTime() < startOfTodayUtc.getTime()) {
+    throw new AppError(400, "Event date cannot be in the past");
+  }
+
   const pkg = await packages().findOne({
     _id: new ObjectId(input.packageId),
     isDeleted: false,
