@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from "express";
+import { createRemoteJWKSet, jwtVerify, type JWTPayload } from "jose";
 import { ObjectId } from "mongodb";
 import { getDB } from "./db.js";
 import { AppError } from "./error.middleware.js";
@@ -30,42 +31,47 @@ function normalizeRole(role: unknown): UserRole {
   return (ROLES as readonly string[]).includes(upper) ? (upper as UserRole) : "CUSTOMER";
 }
 
-function parseCookie(cookieHeader: string | undefined, name: string): string | undefined {
-  if (!cookieHeader) return undefined;
-  for (const part of cookieHeader.split(";")) {
-    const separator = part.indexOf("=");
-    if (separator === -1) continue;
-    const key = part.slice(0, separator).trim();
-    if (key !== name) continue;
-    try {
-      return decodeURIComponent(part.slice(separator + 1).trim());
-    } catch {
-      return part.slice(separator + 1).trim();
-    }
-  }
-  return undefined;
+function getJwksUrl(): URL {
+  const baseUrl = (process.env.CLIENT_URL || "http://localhost:3000")
+    .split(",")[0]
+    .trim()
+    .replace(/\/+$/, "");
+  return new URL(`${baseUrl}/api/auth/jwks`);
 }
 
-function extractToken(req: Request): string | undefined {
-  const authHeader = req.headers.authorization;
-  if (authHeader?.startsWith("Bearer ")) {
-    return authHeader.slice("Bearer ".length).trim() || undefined;
+let cachedJwks: ReturnType<typeof createRemoteJWKSet> | null = null;
+let cachedJwksUrl: string | null = null;
+
+function getRemoteJwks(): ReturnType<typeof createRemoteJWKSet> {
+  const url = getJwksUrl();
+  const href = url.toString();
+  if (!cachedJwks || cachedJwksUrl !== href) {
+    cachedJwks = createRemoteJWKSet(url);
+    cachedJwksUrl = href;
   }
+  return cachedJwks;
+}
 
-  const raw =
-    parseCookie(req.headers.cookie, "better-auth.session_token") ??
-    parseCookie(req.headers.cookie, "__Secure-better-auth.session_token");
+function extractBearerToken(req: Request): string | undefined {
+  const authHeader = req.headers.authorization;
+  if (!authHeader) return undefined;
+  const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+  const token = match?.[1]?.trim();
+  return token || undefined;
+}
 
-  if (!raw) return undefined;
-
-  // BetterAuth signs cookies as "<token>.<signature>"; the DB stores the raw token.
-  return raw.split(".")[0] || raw;
+function getStringClaim(
+  payload: JWTPayload,
+  key: string
+): string | undefined {
+  const value = (payload as Record<string, unknown>)[key];
+  return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
 
 /**
- * Verifies the BetterAuth session directly against the MongoDB `session`
- * and `user` collections (owned by BetterAuth in `web/`).
- * Attaches `req.user = { id, email, name, role, status }`.
+ * Verifies the BetterAuth JWT from `Authorization: Bearer <token>` against
+ * the BetterAuth JWKS endpoint (`/api/auth/jwks`) and attaches
+ * `req.user = { id, email, name, role, status }`.
  */
 export async function verifyAuth(
   req: Request,
@@ -73,29 +79,48 @@ export async function verifyAuth(
   next: NextFunction
 ): Promise<void> {
   try {
-    const token = extractToken(req);
+    const token = extractBearerToken(req);
     if (!token) {
       throw new AppError(401, "Authentication required");
     }
 
-    const db = getDB();
-    const session = await db.collection("session").findOne({
-      token,
-      expiresAt: { $gt: new Date() },
-    });
-
-    if (!session) {
-      throw new AppError(401, "Invalid or expired session");
+    let payload: JWTPayload;
+    try {
+      const verified = await jwtVerify(token, getRemoteJwks());
+      payload = verified.payload;
+    } catch {
+      throw new AppError(401, "Invalid or expired token");
     }
 
-    const userId = session.userId as string | undefined;
-    if (!userId || !ObjectId.isValid(userId)) {
-      throw new AppError(401, "Invalid session");
+    const id = getStringClaim(payload, "sub") ?? getStringClaim(payload, "id");
+    if (!id) {
+      throw new AppError(401, "Invalid token subject");
     }
 
-    const user = await db
+    const claimedRole = getStringClaim(payload, "role");
+    const claimedEmail = getStringClaim(payload, "email") ?? "";
+    const claimedName = getStringClaim(payload, "name") ?? "";
+
+    if (claimedRole) {
+      req.user = {
+        id,
+        email: claimedEmail,
+        name: claimedName,
+        role: normalizeRole(claimedRole),
+        status: "active",
+      };
+      next();
+      return;
+    }
+
+    // Role missing from JWT payload: fall back to the user record in MongoDB.
+    if (!ObjectId.isValid(id)) {
+      throw new AppError(401, "Invalid token subject");
+    }
+
+    const user = await getDB()
       .collection("user")
-      .findOne({ _id: new ObjectId(userId) });
+      .findOne({ _id: new ObjectId(id) });
 
     if (!user) {
       throw new AppError(401, "User not found");
@@ -108,8 +133,8 @@ export async function verifyAuth(
 
     req.user = {
       id: String(user._id),
-      email: String(user.email ?? ""),
-      name: String(user.name ?? ""),
+      email: claimedEmail || String(user.email ?? ""),
+      name: claimedName || String(user.name ?? ""),
       role: normalizeRole(user.role),
       status,
     };
