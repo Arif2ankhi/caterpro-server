@@ -125,7 +125,7 @@ export async function listUsers(query: ListUsersQuery): Promise<AdminUserRespons
   const filter: Filter<UserDocument> = {};
 
   if (query.role && query.role !== "All") {
-    filter.role = roleRegex(query.role) as unknown as string;
+    filter.role = roleRegex(escapeRegex(query.role)) as unknown as string;
   }
   if (query.status && query.status !== "All") {
     if (query.status.toLowerCase() === "inactive") {

@@ -62,23 +62,27 @@ function clientUrl(): string {
     .trim();
 }
 
-let transactionIndexPromise: Promise<string> | null = null;
+let transactionIndexPromise: Promise<void> | null = null;
 
 function transactions(): Collection<TransactionDocument> {
-  const collection = getDB().collection<TransactionDocument>("transactions");
+  return getDB().collection<TransactionDocument>("transactions");
+}
+
+async function ensureTransactionIndex(): Promise<void> {
   if (!transactionIndexPromise) {
-    transactionIndexPromise = collection
+    transactionIndexPromise = transactions()
       .createIndex(
         { transactionId: 1 },
         { unique: true, sparse: true, name: "transactionId_unique_sparse" }
       )
+      .then(() => undefined)
       .catch((error: unknown) => {
         transactionIndexPromise = null;
         console.error("Failed to ensure transactionId index", error);
-        return "";
+        throw error;
       });
   }
-  return collection;
+  return transactionIndexPromise;
 }
 
 function isSuccessfulStatus(status: string): boolean {
@@ -225,22 +229,37 @@ export async function createCheckoutSession(
     });
 
     if (pendingTransaction) {
+      let existing: Stripe.Checkout.Session;
       try {
-        const existing = await stripe.checkout.sessions.retrieve(
+        existing = await stripe.checkout.sessions.retrieve(
           pendingTransaction.stripeSessionId
         );
-        if (existing.status === "open" && existing.url) {
+      } catch (error) {
+        console.error("Failed to retrieve pending checkout session", error);
+        throw new AppError(
+          502,
+          "Could not verify your existing checkout session. Please try again in a moment."
+        );
+      }
+
+      if (existing.payment_status === "paid") {
+        throw new AppError(409, "This booking has already been paid");
+      }
+      if (existing.status === "open") {
+        if (existing.url) {
           return { url: existing.url, sessionId: existing.id };
         }
-        if (existing.payment_status === "paid") {
-          throw new AppError(409, "This booking has already been paid");
-        }
-      } catch (error) {
-        if (error instanceof AppError) throw error;
+        throw new AppError(502, "Stripe did not return a checkout URL");
+      }
+      if (existing.status !== "expired") {
+        throw new AppError(
+          409,
+          "Your checkout session is still being processed. Please try again shortly."
+        );
       }
 
       await transactions().updateOne(
-        { _id: pendingTransaction._id },
+        { _id: pendingTransaction._id, status: "Pending" },
         { $set: { status: "Failed" } }
       );
     }
@@ -248,67 +267,97 @@ export async function createCheckoutSession(
     await getDB()
       .collection<BookingDocument>("bookings")
       .updateOne(
-        { _id: booking._id },
+        { _id: booking._id, paymentStatus: "Pending" },
         { $set: { paymentStatus: "Failed", updatedAt: new Date() } }
       );
+  }
+
+  const previousPaymentStatus =
+    booking.paymentStatus === "Pending" ? "Failed" : booking.paymentStatus;
+
+  // Atomically claim the booking so concurrent requests cannot create
+  // multiple open checkout sessions for the same booking.
+  const claimed = await getDB()
+    .collection<BookingDocument>("bookings")
+    .findOneAndUpdate(
+      { _id: booking._id, paymentStatus: previousPaymentStatus },
+      { $set: { paymentStatus: "Pending", updatedAt: new Date() } }
+    );
+  if (!claimed) {
+    throw new AppError(
+      409,
+      "A checkout session is already being created for this booking. Please try again."
+    );
   }
 
   const currency = paymentCurrency();
   const baseUrl = clientUrl();
   const bookingId = booking._id.toString();
 
-  const session = await stripe.checkout.sessions.create({
-    mode: "payment",
-    client_reference_id: bookingId,
-    line_items: [
-      {
-        quantity: 1,
-        price_data: {
-          currency,
-          unit_amount: Math.round(booking.totalAmount * 100),
-          product_data: {
-            name: `CaterPro — ${booking.packageSnapshot.name}`,
-            description: `Full payment for ${booking.guestCount} guests (${booking.eventType})`,
+  try {
+    await ensureTransactionIndex();
+
+    const session = await stripe.checkout.sessions.create({
+      mode: "payment",
+      client_reference_id: bookingId,
+      line_items: [
+        {
+          quantity: 1,
+          price_data: {
+            currency,
+            unit_amount: Math.round(booking.totalAmount * 100),
+            product_data: {
+              name: `CaterPro — ${booking.packageSnapshot.name}`,
+              description: `Full payment for ${booking.guestCount} guests (${booking.eventType})`,
+            },
           },
         },
+      ],
+      metadata: {
+        bookingId,
+        customerId: booking.customerId,
+        managerId: booking.managerId,
       },
-    ],
-    metadata: {
-      bookingId,
+      success_url: `${baseUrl}/payment/success?session_id={CHECKOUT_SESSION_ID}&booking_id=${bookingId}`,
+      cancel_url: `${baseUrl}/payment/cancel?booking_id=${bookingId}`,
+    });
+
+    if (!session.url) {
+      throw new AppError(502, "Stripe did not return a checkout URL");
+    }
+
+    const now = new Date();
+    await transactions().insertOne({
+      _id: new ObjectId(),
+      bookingId: booking._id,
       customerId: booking.customerId,
       managerId: booking.managerId,
-    },
-    success_url: `${baseUrl}/payment/success?session_id={CHECKOUT_SESSION_ID}&booking_id=${bookingId}`,
-    cancel_url: `${baseUrl}/payment/cancel?booking_id=${bookingId}`,
-  });
+      amount: booking.totalAmount,
+      currency,
+      paymentMethod: "Stripe",
+      stripeSessionId: session.id,
+      transactionId: `txn_${session.id}`,
+      status: "Pending",
+      createdAt: now,
+    });
 
-  if (!session.url) {
-    throw new AppError(502, "Stripe did not return a checkout URL");
+    await getDB()
+      .collection<BookingDocument>("bookings")
+      .updateOne(
+        { _id: booking._id, paymentStatus: "Pending" },
+        { $set: { paymentStatus: "Pending", updatedAt: now } }
+      );
+
+    return { url: session.url, sessionId: session.id };
+  } catch (error) {
+    await getDB()
+      .collection<BookingDocument>("bookings")
+      .updateOne(
+        { _id: booking._id, paymentStatus: "Pending" },
+        { $set: { paymentStatus: previousPaymentStatus, updatedAt: new Date() } }
+      );
+    throw error;
   }
-
-  const now = new Date();
-  await transactions().insertOne({
-    _id: new ObjectId(),
-    bookingId: booking._id,
-    customerId: booking.customerId,
-    managerId: booking.managerId,
-    amount: booking.totalAmount,
-    currency,
-    paymentMethod: "Stripe",
-    stripeSessionId: session.id,
-    transactionId: `txn_${session.id}`,
-    status: "Pending",
-    createdAt: now,
-  });
-
-  await getDB()
-    .collection<BookingDocument>("bookings")
-    .updateOne(
-      { _id: booking._id },
-      { $set: { paymentStatus: "Pending", updatedAt: now } }
-    );
-
-  return { url: session.url, sessionId: session.id };
 }
 
 export async function verifyCheckoutSession(
@@ -354,6 +403,8 @@ export async function verifyCheckoutSession(
   const amount = booking.totalAmount;
   const now = new Date();
   const paidAt = booking.paidAt ?? transaction?.paidAt ?? now;
+
+  await ensureTransactionIndex();
 
   if (transaction) {
     const needsUpdate =

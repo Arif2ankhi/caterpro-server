@@ -97,23 +97,11 @@ export async function verifyAuth(
       throw new AppError(401, "Invalid token subject");
     }
 
-    const claimedRole = getStringClaim(payload, "role");
     const claimedEmail = getStringClaim(payload, "email") ?? "";
     const claimedName = getStringClaim(payload, "name") ?? "";
 
-    if (claimedRole) {
-      req.user = {
-        id,
-        email: claimedEmail,
-        name: claimedName,
-        role: normalizeRole(claimedRole),
-        status: "active",
-      };
-      next();
-      return;
-    }
-
-    // Role missing from JWT payload: fall back to the user record in MongoDB.
+    // Always load the user record so role and status changes take effect
+    // immediately instead of trusting potentially stale JWT claims.
     if (!ObjectId.isValid(id)) {
       throw new AppError(401, "Invalid token subject");
     }
